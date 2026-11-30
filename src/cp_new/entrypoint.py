@@ -1,26 +1,26 @@
 """Entry point for PATHFINDER.
 
-Usage:
-    python -m cp_new.entrypoint --workspace <name>
-
-Supported <name> values: maze, graph, tree, ds.
-The function currently only prints the selected workspace name;
-actual UI launch will be added later.
+Running ``uv run python -m cp_new.entrypoint`` starts the full Pygame
+application with the navigation sidebar and workspace placeholders.
 """
 
-import argparse
+import pygame
+
+from .app import PathFinderApp
+
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="PATHFINDER entry point")
-    parser.add_argument(
-        "--workspace",
-        choices=["maze", "graph", "tree", "ds"],
-        required=True,
-        help="Select the workspace to launch",
-    )
-    args = parser.parse_args()
-    print(f"[PATHFINDER] Selected workspace: {args.workspace}")
-    # Future: import and run the corresponding UI workspace module
+    """Launch the full Pygame application.
+
+    The previous CLI required a ``--workspace`` flag, but the new UI handles
+    navigation internally, so the entry point simply starts the app.
+    """
+    pygame.init()
+    try:
+        PathFinderApp().run()
+    finally:
+        pygame.quit()
+
 
 if __name__ == "__main__":
     main()
