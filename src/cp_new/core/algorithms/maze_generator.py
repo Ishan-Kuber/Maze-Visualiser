@@ -4,17 +4,17 @@ The generator yields lightweight event objects defined in ``core.models.events``
 so that a future visualiser can animate the algorithm step‑by‑step.
 
 The algorithm works on a :class:`~cp_new.core.data_structures.maze.MazeGrid`
-instance.  It uses an explicit Python list as a stack (LIFO) to avoid
-recursion depth limits and to keep the implementation easy to follow for
-students.
+instance.  It uses the shared Stack implementation (LIFO) to avoid recursion depth limits
+and to keep the implementation easy to follow for students.
 """
 
 from __future__ import annotations
 
 import random
-from typing import List, Tuple, Iterator
+from typing import Iterator
 
 from ..data_structures.maze import MazeGrid, Coord
+from ..data_structures.stack import Stack
 from ..models.events import MazeCellVisit, MazeWallRemoved, MazeBacktrack
 
 
@@ -43,14 +43,14 @@ def generate_maze(grid: MazeGrid, start: Coord) -> Iterator[object]:
         raise ValueError("Start coordinate out of bounds")
 
     visited: set[Coord] = set()
-    stack: List[Coord] = []
+    stack: Stack[Coord] = Stack()
 
     current = start
     visited.add(current)
-    stack.append(current)
+    stack.push(current)
     yield MazeCellVisit(coord=current)
 
-    while stack:
+    while not stack.is_empty():
         # Look for unvisited neighbours of the current cell
         neighbours = [
             ncoord
@@ -64,13 +64,13 @@ def generate_maze(grid: MazeGrid, start: Coord) -> Iterator[object]:
             yield MazeWallRemoved(a=current, b=next_cell)
             current = next_cell
             visited.add(current)
-            stack.append(current)
+            stack.push(current)
             yield MazeCellVisit(coord=current)
         else:
             # Backtrack – pop the current cell and continue with the previous one
             stack.pop()
-            if stack:
-                back_coord = stack[-1]
+            if not stack.is_empty():
+                back_coord = stack.peek()
                 yield MazeBacktrack(coord=back_coord)
                 current = back_coord
             # If stack is empty the maze is complete

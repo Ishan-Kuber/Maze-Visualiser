@@ -146,3 +146,35 @@ def draw_button(
     txt_x = rect.x + (rect.width - txt_surf.get_width()) // 2
     txt_y = rect.y + (rect.height - txt_surf.get_height()) // 2
     surface.blit(txt_surf, (txt_x, txt_y))
+
+
+def draw_panel(
+    surface: pygame.Surface,
+    rect: pygame.Rect,
+    title: str,
+    mouse_pos: Tuple[int, int] | None = None,
+) -> pygame.Rect:
+    """Draw a titled control panel and return its content area."""
+    pygame.draw.rect(surface, SIDEBAR_BG, rect, border_radius=6)
+    font = pygame.font.SysFont(None, 22, bold=True)
+    draw_text(surface, title, (rect.x + 10, rect.y + 8), font)
+    return pygame.Rect(rect.x + 10, rect.y + 36, rect.width - 20, rect.height - 46)
+
+
+def draw_input(
+    surface: pygame.Surface,
+    rect: pygame.Rect,
+    value: str,
+    label: str,
+    active: bool = False,
+) -> None:
+    """Draw a labeled text input and return no value."""
+    label_font = pygame.font.SysFont(None, 18)
+    draw_text(surface, label, (rect.x, rect.y - 18), label_font, SUBTEXT_COLOR)
+    border = ACCENT if active else (120, 120, 135)
+    pygame.draw.rect(surface, (35, 35, 48), rect, border_radius=4)
+    pygame.draw.rect(surface, border, rect, 2, border_radius=4)
+    font = pygame.font.SysFont(None, 20)
+    display = value if value else " "
+    txt = font.render(display, True, TEXT_COLOR)
+    surface.blit(txt, (rect.x + 7, rect.y + (rect.height - txt.get_height()) // 2))

@@ -3,10 +3,6 @@
 This module defines :class:`PathFinderApp` which owns the main pygame window,
 handles the event loop, maintains the selected workspace and delegates all
 rendering to the UI components.
-
-The design follows the architecture laid out in ``ARCHITECTURE.md`` – the
-application logic lives here, rendering lives in ``ui/rendering`` and the UI
-components are reusable helpers.
 """
 
 import pygame
@@ -20,17 +16,23 @@ from .ui.workspaces import (
     ds_lab,
 )
 
-# Constants for layout proportions (relative to window size)
+# Layout constants
 SIDEBAR_RATIO = 0.18  # 18% of width for the left navigation pane
 HEADER_HEIGHT = 50    # Fixed height for the workspace header
-MIN_WIDTH = 800
-MIN_HEIGHT = 600
 
+# Mapping of workspace names to their modules.
 WORKSPACES = {
-    "Maze Studio": maze_studio.render,
-    "Graph Explorer": graph_explorer.render,
-    "Tree Explorer": tree_explorer.render,
-    "Data Structure Lab": ds_lab.render,
+    "Maze Studio": maze_studio,
+    "Graph Explorer": graph_explorer,
+    "Tree Explorer": tree_explorer,
+    "Data Structure Lab": ds_lab,
+}
+
+WORKSPACE_LABELS = {
+    "Maze Studio": "Maze Studio",
+    "Graph Explorer": "Pathfinding",
+    "Tree Explorer": "Search Tree",
+    "Data Structure Lab": "Data Structures",
 }
 
 
@@ -46,84 +48,116 @@ class PathFinderApp:
     running: bool
         Flag controlling the main loop.
     active_workspace: str
-        Name of the currently selected workspace.
+        Currently selected workspace name.
     """
 
     def __init__(self) -> None:
         pygame.display.set_caption("PATHFINDER – Data Structures & Algorithms Visualiser")
-        self.screen = pygame.display.set_mode((1440, 900), pygame.RESIZABLE)
+        display = pygame.display.Info()
+        init_w = min(1280, max(1, display.current_w - 80))
+        init_h = min(800, max(1, display.current_h - 80))
+        self.screen = pygame.display.set_mode((init_w, init_h), pygame.RESIZABLE)
         self.clock = pygame.time.Clock()
         self.running = True
-        # Default workspace on start‑up
         self.active_workspace = "Maze Studio"
+        self._mouse_pos = pygame.mouse.get_pos()
+        self._search_frame_counter = 0
+
+    @property
+    def content_rect(self) -> pygame.Rect:
+        """Return the workspace area using the current display dimensions."""
+        width, height = self.screen.get_size()
+        sidebar_width = int(width * SIDEBAR_RATIO)
+        return pygame.Rect(
+            sidebar_width,
+            HEADER_HEIGHT,
+            width - sidebar_width,
+            height - HEADER_HEIGHT,
+        )
 
     # ---------------------------------------------------------------------
     # Event handling
     # ---------------------------------------------------------------------
     def _handle_events(self) -> None:
-        mouse_pos = pygame.mouse.get_pos()
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.running = False
             elif event.type == pygame.VIDEORESIZE:
-                # Enforce minimum size
-                w = max(event.w, MIN_WIDTH)
-                h = max(event.h, MIN_HEIGHT)
-                self.screen = pygame.display.set_mode((w, h), pygame.RESIZABLE)
-            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                # Left click – check if a sidebar item was clicked
-                self._process_sidebar_click(mouse_pos)
-        # Store mouse position for hover rendering (used by components)
-        self._mouse_pos = mouse_pos
+                resized_screen = pygame.display.get_surface()
+                if resized_screen is not None:
+                    self.screen = resized_screen
+            else:
+                if hasattr(event, "pos"):
+                    self._mouse_pos = event.pos
+                if (
+                    event.type == pygame.MOUSEBUTTONDOWN
+                    and event.button == 1
+                    and self._process_sidebar_click(event.pos)
+                ):
+                    continue
+                workspace = WORKSPACES[self.active_workspace]
+                handler = getattr(workspace, "handle_event", None)
+                if callable(handler):
+                    handler(event, self)
 
-    def _process_sidebar_click(self, mouse_pos: Tuple[int, int]) -> None:
-        width, height = self.screen.get_size()
+    def _process_sidebar_click(self, mouse_pos: Tuple[int, int]) -> bool:
+        width, _ = self.screen.get_size()
         sidebar_width = int(width * SIDEBAR_RATIO)
-        # Calculate which item index was clicked based on y coordinate
         item_height = 40  # matches the component implementation
         rel_y = mouse_pos[1]
-        if 0 <= rel_y < len(WORKSPACES) * item_height and mouse_pos[0] <= sidebar_width:
+        if (
+            0 <= mouse_pos[0] < sidebar_width
+            and 0 <= rel_y < len(WORKSPACES) * item_height
+        ):
             idx = rel_y // item_height
             workspace_name = list(WORKSPACES.keys())[idx]
             self.active_workspace = workspace_name
+            return True
+        return False
 
     # ---------------------------------------------------------------------
     # Rendering
     # ---------------------------------------------------------------------
     def _render(self) -> None:
-        # Fill background
         from .ui.rendering.constants import BG_COLOR
+        maze_studio.sync_canonical_state()
+        if maze_studio.session.running and not maze_studio.session.paused:
+            self._search_frame_counter += 1
+            if self._search_frame_counter >= maze_studio.session.speed:
+                maze_studio.session.advance()
+                self._search_frame_counter = 0
+        else:
+            self._search_frame_counter = 0
         self.screen.fill(BG_COLOR)
 
         width, height = self.screen.get_size()
         sidebar_width = int(width * SIDEBAR_RATIO)
-        content_x = sidebar_width
-        content_width = width - sidebar_width
-
-        # Sidebar rectangle
+        # Sidebar
         sidebar_rect = pygame.Rect(0, 0, sidebar_width, height)
         draw_sidebar(
             self.screen,
             sidebar_rect,
-            list(WORKSPACES.keys()),
-            self.active_workspace,
-            on_click=lambda name: None,  # click handling done elsewhere
+            [WORKSPACE_LABELS[name] for name in WORKSPACES],
+            WORKSPACE_LABELS[self.active_workspace],
+            on_click=lambda _name: None,
             mouse_pos=self._mouse_pos,
         )
 
-        # Header rectangle (top of content area)
-        header_rect = pygame.Rect(content_x, 0, content_width, HEADER_HEIGHT)
-        draw_header(self.screen, header_rect, self.active_workspace)
-
-        # Content panel rectangle (below header)
-        content_rect = pygame.Rect(
-            content_x,
-            HEADER_HEIGHT,
-            content_width,
-            height - HEADER_HEIGHT,
+        # Header
+        header_rect = pygame.Rect(
+            sidebar_width, 0, width - sidebar_width, HEADER_HEIGHT
         )
-        # Delegate workspace‑specific rendering
-        render_fn: Callable[[pygame.Surface, pygame.Rect], None] = WORKSPACES[self.active_workspace]
+        draw_header(
+            self.screen,
+            header_rect,
+            WORKSPACE_LABELS[self.active_workspace],
+        )
+
+        # Content panel (workspace area)
+        content_rect = self.content_rect
+        render_fn: Callable[[pygame.Surface, pygame.Rect], None] = (
+            WORKSPACES[self.active_workspace].render
+        )
         draw_content_panel(self.screen, content_rect, render_fn)
 
         pygame.display.flip()
@@ -134,9 +168,9 @@ class PathFinderApp:
     def run(self) -> None:
         """Run the application until the user quits.
 
-        The loop caps the frame‑rate at 60 FPS to keep CPU usage modest.
+        The loop caps the frame‑rate at 60 FPS.
         """
         while self.running:
             self._handle_events()
             self._render()
-            self.clock.tick(60)  # 60 FPS cap
+            self.clock.tick(60)

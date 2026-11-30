@@ -1,9 +1,4 @@
-"""Event models used by algorithms to communicate with the UI.
-
-Only a minimal set is needed for the maze generator at this stage.  Each
-``Event`` is a lightweight ``@dataclass`` that the visualiser can consume and
-animate.
-"""
+"""Event models used by algorithms to communicate with the UI."""
 
 from __future__ import annotations
 
@@ -33,3 +28,62 @@ class MazeBacktrack:
     """Event emitted when the algorithm backtracks to a previous cell."""
 
     coord: Coord
+
+
+@dataclass(frozen=True)
+class PathSearchStarted:
+    """Event emitted before a path search begins."""
+
+    algorithm: str
+    start: Coord
+    goal: Coord
+
+
+@dataclass(frozen=True)
+class FrontierNode:
+    """A pending coordinate and its optional algorithm priority."""
+
+    coord: Coord
+    priority: float | None = None
+
+
+@dataclass(frozen=True)
+class SearchFrontierChanged:
+    """Snapshot of the queue, stack, or priority queue after an operation."""
+
+    nodes: Tuple[FrontierNode, ...]
+
+
+@dataclass(frozen=True)
+class SearchNodeExpanded:
+    """Event emitted when a pending node is removed and explored."""
+
+    coord: Coord
+    distance: float
+
+
+@dataclass(frozen=True)
+class SearchPathFound:
+    """Event emitted when the goal is reached and a path is reconstructed."""
+
+    path: Tuple[Coord, ...]
+    cost: float
+
+
+@dataclass(frozen=True)
+class PathSearchFinished:
+    """Final search result, including an explicit no-path result."""
+
+    found: bool
+    nodes_explored: int
+    path_length: int | None
+    total_cost: float | None
+
+
+PathSearchEvent = (
+    PathSearchStarted
+    | SearchFrontierChanged
+    | SearchNodeExpanded
+    | SearchPathFound
+    | PathSearchFinished
+)
